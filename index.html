@@ -38,16 +38,25 @@ label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
 .btns{display:flex;gap:10px;margin-top:18px}
 .btns button{flex:1;font-size:17px;font-weight:600;padding:14px;border-radius:14px;border:0}
 .sv{background:var(--ac);color:#fff}.cl{background:var(--bg);color:var(--tx)}.dl{background:transparent;color:var(--del);border:1px solid var(--del)!important}
+.tabs{display:flex;gap:8px;margin-bottom:10px}.tabs button{flex:1;font-size:16px;font-weight:600;padding:12px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--mut)}.tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.bk{display:flex;gap:10px;margin-top:18px}.bk button{flex:1;padding:12px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-size:15px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>Pres Bul</h1>
+  <div class="tabs"><button id="t1" class="on">Pres Ara</button><button id="t2">Kayıtlar</button></div>
+  <div id="v1">
   <div class="sb">
     <input id="q" type="search" autofocus inputmode="search" placeholder="Pres no, kapı, not..." autocomplete="off">
     <div class="cnt" id="cnt"></div>
   </div>
-  <div id="list"></div>
+  <div id="list"></div></div>
+  <div id="v2" style="display:none">
+    <div class="sb"><input id="q2" type="search" placeholder="Pres, kalıp, parça, ürün, tarih..." autocomplete="off"><div class="cnt" id="cnt2"></div></div>
+    <div id="rlist"></div>
+    <div class="bk"><button id="exp">Yedek al</button><button id="imp">Yedekten yükle</button><input type="file" id="impf" accept=".json,application/json" style="display:none"></div>
+  </div>
 </div>
 <button class="fab" id="add">+ Pres ekle</button>
 
@@ -73,8 +82,19 @@ label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
   </div>
 </div>
 
+<div class="ov" id="ov2">
+  <div class="sheet">
+    <h2 id="rt">Yeni kayıt</h2>
+    <label>Pres no</label><input id="r_pres" inputmode="numeric">
+    <label>Kalıp parça no (presin söylediği)</label><input id="r_parca"><label>Kalıp no (sistem ataması için)</label><input id="r_kalip">
+    <label>Yarı mamül bilgisi</label><input id="r_yari">
+    <label>Çıkan ürün</label><input id="r_urun">
+    
+    <div class="btns"><button class="cl" id="r_cl">Kapat</button><button class="dl" id="r_dl">Sil</button><button class="sv" id="r_sv">Kaydet</button></div>
+  </div>
+</div>
 <script>
-var KEY="presler_v2";
+var KEY="presler_v2",RKEY="kayitlar_v1";
 function mk(kapi,taraf,arr){return arr.map(function(n,i){return{id:String(n),bina:"Eski Bina",kapi:kapi,taraf:taraf,sira:i+1,not:""}})}
 var DEF=[].concat(
  mk("Kapı 1","sağ taraf",[118,107,106,105,104,103,109,113]),
@@ -105,7 +125,7 @@ function render(){
     return '<button class="card" data-i="'+i+'"><div class="no">'+esc(p.id)+'</div><div class="chips">'+
       (p.bina?'<span class="chip">'+esc(p.bina)+'</span>':'<span class="chip w">Bina girilmedi</span>')+
       
-      '</div><div class="loc">'+esc(loc(p))+'</div>'+(p.not?'<div class="note">'+esc(p.not)+'</div>':'')+'</button>';
+      '</div><div class="loc">'+esc(loc(p))+'</div>'+(p.not?'<div class="note">'+esc(p.not)+'</div>':'')+lastRec(p.id)+'</button>';
   }).join("");
 }
 var cur=-1,delArm=false;
@@ -121,7 +141,7 @@ function openSheet(i){
 function closeSheet(){$("ov").classList.remove("on")}
 $("q").addEventListener("input",render);
 $("list").addEventListener("click",function(e){var c=e.target.closest(".card");if(c)openSheet(+c.getAttribute("data-i"))});
-$("add").addEventListener("click",function(){openSheet(-1)});
+$("add").addEventListener("click",function(){if(tabN==2)openR(-1);else openSheet(-1)});
 $("b_cl").addEventListener("click",closeSheet);
 $("ov").addEventListener("click",function(e){if(e.target===$("ov"))closeSheet()});
 $("b_sv").addEventListener("click",function(){
@@ -135,7 +155,60 @@ $("b_dl").addEventListener("click",function(){
   if(!delArm){delArm=true;$("b_dl").textContent="Emin misin?";return}
   data.splice(cur,1);save();closeSheet();render();
 });
-render();
+var recs;
+try{var rr=localStorage.getItem(RKEY);recs=rr?JSON.parse(rr):[]}catch(e){recs=[]}
+function saveR(){try{localStorage.setItem(RKEY,JSON.stringify(recs))}catch(e){}}
+var tabN=1,RK=["pres","kalip","parca","yari","urun"];
+function tab(n){tabN=n;$("v1").style.display=n==1?"":"none";$("v2").style.display=n==2?"":"none";$("t1").className=n==1?"on":"";$("t2").className=n==2?"on":"";$("add").textContent=n==1?"+ Pres ekle":"+ Yeni kayıt"}
+function today(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
+function fmt(t){var a=(t||"").split("-");return a.length==3?a[2]+"."+a[1]+"."+a[0]:""}
+function line(l,v){return v?'<div class="loc">'+l+': '+esc(v)+'</div>':''}
+function lastRec(id){var b=null;recs.forEach(function(r){if(r.pres===id&&(!b||r.tarih>=b.tarih))b=r});if(!b)return'';return '<div class="note">Son: '+esc(fmt(b.tarih)+(b.kalip?' · Kalıp '+b.kalip:'')+(b.parca?' · '+b.parca:''))+'</div>'}
+function renderR(){
+  var q=norm($("q2").value);
+  var idx=recs.map(function(r,i){return i}).filter(function(i){var r=recs[i];return !q||norm([r.pres,r.kalip,r.parca,r.yari,r.urun,r.tarih,fmt(r.tarih)].join(" ")).indexOf(q)>-1});
+  idx.sort(function(a,b){var x=recs[a].tarih,y=recs[b].tarih;return x===y?b-a:(x<y?1:-1)});
+  $("cnt2").textContent=recs.length?idx.length+" kayıt":"";
+  $("rlist").innerHTML=idx.length?idx.map(function(i){var r=recs[i];return '<button class="card" data-r="'+i+'"><div class="no">Pres '+esc(r.pres)+'</div><div class="chips">'+(r.kalip?'<span class="chip">Kalıp no '+esc(r.kalip)+'</span>':'')+'<span class="chip">'+esc(fmt(r.tarih))+'</span></div>'+line('Kalıp parça no',r.parca)+line('Yarı mamül',r.yari)+line('Çıkan ürün',r.urun)+'</button>'}).join(""):'<div class="empty">'+(recs.length?'Eşleşen kayıt yok.':'Henüz kayıt yok.<br>Sağ alttan ilk kaydı gir.')+'</div>';
+}
+var curR=-1,delR=false;
+function openR(i){
+  curR=i;delR=false;$("r_dl").textContent="Sil";
+  var r=i>=0?recs[i]:{pres:"",kalip:"",parca:"",yari:"",urun:"",tarih:today()};
+  $("rt").textContent=i>=0?"Kaydı düzenle":"Yeni kayıt";
+  RK.forEach(function(k){$("r_"+k).value=r[k]||""});
+  $("r_dl").style.display=i>=0?"":"none";
+  $("ov2").classList.add("on");
+}
+function closeR(){$("ov2").classList.remove("on")}
+$("t1").addEventListener("click",function(){tab(1)});
+$("t2").addEventListener("click",function(){tab(2);renderR()});
+$("q2").addEventListener("input",renderR);
+$("rlist").addEventListener("click",function(e){var c=e.target.closest(".card");if(c)openR(+c.getAttribute("data-r"))});
+$("r_cl").addEventListener("click",closeR);
+$("ov2").addEventListener("click",function(e){if(e.target===$("ov2"))closeR()});
+$("r_sv").addEventListener("click",function(){
+  var r={};RK.forEach(function(k){r[k]=$("r_"+k).value.trim()});
+  if(!r.pres){$("r_pres").focus();return}
+  r.tarih=curR>=0?recs[curR].tarih:today();
+  if(curR>=0)recs[curR]=r;else recs.push(r);
+  saveR();closeR();renderR();render();
+});
+$("r_dl").addEventListener("click",function(){
+  if(!delR){delR=true;$("r_dl").textContent="Emin misin?";return}
+  recs.splice(curR,1);saveR();closeR();renderR();render();
+});
+$("exp").addEventListener("click",function(){
+  try{var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({presler:data,kayitlar:recs})],{type:"application/json"}));a.download="pres-yedek-"+today()+".json";document.body.appendChild(a);a.click();a.remove()}catch(e){}
+});
+$("imp").addEventListener("click",function(){$("impf").click()});
+$("impf").addEventListener("change",function(){
+  var f=this.files[0];if(!f)return;
+  var fr=new FileReader();
+  fr.onload=function(){try{var o=JSON.parse(fr.result);if(o.presler&&o.kayitlar&&confirm("Telefondaki veriler yedekteki ile değişecek. Devam?")){data=o.presler;recs=o.kayitlar;save();saveR();render();renderR()}}catch(e){}};
+  fr.readAsText(f);this.value="";
+});
+render();renderR();
 </script>
 </body>
 </html>
